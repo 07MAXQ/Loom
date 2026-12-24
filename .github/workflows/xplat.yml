@@ -2,7 +2,7 @@ name: Cross-platform Loom
 
 on:
   push:
-    branches-ignore: [verify/cached-kernel-fallback]
+    branches-ignore: [verify/cached-kernel-fallback, verify/cached-kernel-retry]
   pull_request:
   workflow_dispatch:
 

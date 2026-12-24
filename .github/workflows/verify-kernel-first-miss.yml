@@ -1,7 +1,7 @@
-name: Verify cached kernel fallback
+name: Verify cached kernel retry
 on:
   push:
-    branches: [verify/cached-kernel-fallback]
+    branches: [verify/cached-kernel-retry]
   workflow_dispatch:
 permissions:
   contents: read
@@ -54,7 +54,7 @@ jobs:
           cat ../results/tests.log
           if [ "$SIDE" = candidate ]; then exit "$result"; fi
           if [ "$result" = 0 ]; then echo 'Expected the new first-miss regression to fail on baseline'; exit 1; fi
-          grep -q 'testALaterViewLeavesAWrongGuessAfterOneMiss.*failed' ../results/tests.log
+          grep -q 'testALaterViewUsesACachedFallbackAfterOneMiss.*failed' ../results/tests.log
       - name: Measure identical workloads
         run: python3 verification/verification/kernel-first-miss/measure.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

@@ -18,11 +18,11 @@ known = {line.split("\t")[0] for line in listed.splitlines()}
 assert set(workloads) <= known, set(workloads) - known
 results = {"side": os.environ["SIDE"], "workloads": {}}
 for name in workloads:
-    entry = {"native_seconds": [], "hashes": [], "instructions": []}
+    entry = {"process_seconds_including_setup": [], "hashes": [], "instructions": []}
     for _ in range(5):
         begin = time.perf_counter()
         digest = subprocess.check_output([binary, "hash", name, "3"], cwd=data, env=environment, text=True).strip()
-        entry["native_seconds"].append(time.perf_counter() - begin)
+        entry["process_seconds_including_setup"].append(time.perf_counter() - begin)
         entry["hashes"].append(digest)
     assert len(set(entry["hashes"])) == 1, (name, entry["hashes"])
     for iteration in range(2):
