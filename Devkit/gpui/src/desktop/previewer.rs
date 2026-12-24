@@ -173,7 +173,9 @@ mod tests {
         let connection = Builder::session().unwrap().method_timeout(PATIENCE).build().unwrap();
         let uri = "file:///tmp/report.pdf";
         assert!(show(&connection, uri));
-        hide(&connection).unwrap();
+        *lock() = Some(connection.clone());
+        loom_previewer_hide();
+        lock().take();
         assert_eq!(*calls.lock().unwrap(), [format!("show:{uri}"), "close".into()]);
         service.release_name(SERVICE).unwrap();
         assert!(hide(&connection).is_err());
