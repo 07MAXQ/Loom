@@ -14,8 +14,9 @@ if side == "candidate":
     subprocess.run(["git", "apply", str(patches / "production.patch")], cwd=source, check=True)
 manifest = source / "Package.swift"
 manifest.write_text(manifest.read_text() + '''
-for target in package.targets { target.plugins = [] }
-package.targets.removeAll { $0.type == .test || $0.type == .plugin }
+let measuredTargets: Set<String> = ["LoomCompiler", "LoomCore", "LoomCoreAnimation", "LoomGeometry", "LoomSIMD", "LoomPortableSIMD", "LoomGame", "LoomWireBytes", "LoomTiledImport", "LoomAsepriteImport"]
+package.targets.removeAll { !measuredTargets.contains($0.name) }
+package.products.removeAll { !measuredTargets.contains($0.name) }
 package.targets.append(.executableTarget(name: "KernelMissBench", dependencies: ["LoomCompiler", "LoomCore"], path: "KernelBench"))
 package.products.append(.executable(name: "KernelMissBench", targets: ["KernelMissBench"]))
 package.targets.append(.testTarget(name: "KernelDocumentCacheTests", dependencies: ["LoomCompiler", "LoomCore"], path: "Tests/LoomTests", sources: ["DocumentCacheTests.swift"]))
