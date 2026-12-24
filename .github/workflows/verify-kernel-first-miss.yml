@@ -1,0 +1,64 @@
+name: Verify cached kernel fallback
+on:
+  push:
+    branches: [verify/cached-kernel-fallback]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [baseline, candidate]
+    runs-on: ubuntu-latest
+    container: swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
+    timeout-minutes: 70
+    env:
+      SIDE: ${{ matrix.side }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: verification
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: TelegramMessenger/Loom
+          ref: 62f95a481fb0557c6c389b69c01391a52f127c35
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: gistrec/loom-ci
+          ref: 736a000d595696b55a3b742a524250ce13be2370
+          path: reference
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: 07MAXQ/telegram-macos
+          ref: 2134d1a4286bd4280d0c0c826bea61652492676a
+          path: telegram
+          persist-credentials: false
+      - run: apt-get update -qq && apt-get install -y -qq python3 valgrind
+      - run: python3 verification/verification/kernel-first-miss/prepare.py
+      - name: Build Release driver
+        working-directory: source
+        run: swift build -c release --product KernelMissBench --jobs 2 -Xswiftc -enable-testing
+      - name: Check document-cache regressions
+        working-directory: source
+        run: |
+          mkdir -p ../results
+          set +e
+          swift test -c release --jobs 2 -Xswiftc -enable-testing --filter DocumentCacheTests > ../results/tests.log 2>&1
+          result=$?
+          cat ../results/tests.log
+          if [ "$SIDE" = candidate ]; then exit "$result"; fi
+          if [ "$result" = 0 ]; then echo 'Expected the new first-miss regression to fail on baseline'; exit 1; fi
+          grep -q 'testALaterViewLeavesAWrongGuessAfterOneMiss.*failed' ../results/tests.log
+      - name: Measure identical workloads
+        run: python3 verification/verification/kernel-first-miss/measure.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: kernel-${{ matrix.side }}
+          path: results/
