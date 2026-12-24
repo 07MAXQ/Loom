@@ -25,6 +25,10 @@ final class HostPreviewer: LinuxPreviewerBus {
         calls.async { reply(loom_previewer_show(uri)) }
     }
 
+    func hidePreview() {
+        calls.async { loom_previewer_hide() }
+    }
+
     func observePreviewer(_ isVisible: @escaping (Bool) -> Void) -> PlatformObservation {
         let id = lock.withLock {
             lastID += 1

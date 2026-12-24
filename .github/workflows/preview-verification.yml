@@ -1,0 +1,16 @@
+name: Linux preview dismissal verification
+on:
+  push:
+    branches: [verify/linux-preview-close]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the production previewer transport and its D-Bus session test
+        run: |
+          cargo test --manifest-path .github/preview-check/Cargo.toml
+          cargo test --manifest-path .github/preview-check/Cargo.toml -- --ignored

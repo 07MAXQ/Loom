@@ -1,0 +1,7 @@
+[package]
+name = "preview-check"
+version = "0.1.0"
+edition = "2024"
+[dependencies]
+safer-ffi = { version = "0.1", default-features = false, features = ["std"] }
+zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
