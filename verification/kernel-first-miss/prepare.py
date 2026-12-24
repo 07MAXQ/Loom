@@ -19,7 +19,7 @@ package.targets.removeAll { !measuredTargets.contains($0.name) }
 package.products.removeAll { !measuredTargets.contains($0.name) }
 package.targets.append(.executableTarget(name: "KernelMissBench", dependencies: ["LoomCompiler", "LoomCore"], path: "KernelBench"))
 package.products.append(.executable(name: "KernelMissBench", targets: ["KernelMissBench"]))
-package.targets.append(.testTarget(name: "KernelDocumentCacheTests", dependencies: ["LoomCompiler", "LoomCore"], path: "Tests/LoomTests", sources: ["DocumentCacheTests.swift"]))
+package.targets.append(.testTarget(name: "KernelDocumentCacheTests", dependencies: ["LoomCompiler", "LoomCore"], path: "Tests/LoomTests", sources: ["DocumentCacheTests.swift", "FixedMeasurer.swift"]))
 ''')
 bench = source / "KernelBench"
 bench.mkdir()
