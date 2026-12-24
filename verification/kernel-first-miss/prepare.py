@@ -29,15 +29,7 @@ b = text.index("func changes() -> [Workload]")
 text = text[:a] + text[b:]
 text = text[:text.index('try count([Workload("leaves"')] + "try count(cases() + changes())\n"
 (bench / "main.swift").write_text(text)
-harness = (reference / "drivers/Harness.swift").read_text()
-harness = harness.replace("for index in 0..<times { consume(try operation(index)) }", "try measuredKernelRun(times, operation)")
-harness += '''
-@inline(never)
-private func measuredKernelRun<Output>(_ times: Int, _ operation: (Int) throws -> Output) rethrows {
-    for index in 0..<times { consume(try operation(index)) }
-}
-'''
-(bench / "Harness.swift").write_text(harness)
+shutil.copyfile(reference / "drivers/Harness.swift", bench / "Harness.swift")
 data = workspace / "run-data"
 data.mkdir()
 for line in (reference / "drivers/plain/files.txt").read_text().splitlines():

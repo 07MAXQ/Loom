@@ -1,5 +1,5 @@
 diff --git a/Tests/LoomTests/DocumentCacheTests.swift b/Tests/LoomTests/DocumentCacheTests.swift
-index 7b484cc..8927fbe 100644
+index 7b484cc..3865f23 100644
 --- a/Tests/LoomTests/DocumentCacheTests.swift
 +++ b/Tests/LoomTests/DocumentCacheTests.swift
 @@ -136,6 +136,104 @@ final class DocumentCacheTests: XCTestCase {
@@ -96,12 +96,12 @@ index 7b484cc..8927fbe 100644
 +        runtime.set("items", DocumentCacheTests.texts["items"]!)
 +        let strings = texts(runtime, updates: 0)
 +        XCTAssertEqual(LoomDocumentCache.statistics.hits - hits, 2)
-+        let reference = LoomRuntime(document: doc, initialState: DocumentCacheTests.texts, trust: .app)
-+        reference.compiledTiers = false
-+        XCTAssertEqual(strings, texts(reference, updates: 0))
 +        runtime.set("items", DocumentCacheTests.numbers["items"]!)
 +        XCTAssertEqual(texts(runtime, updates: 0), ["3"])
 +        XCTAssertEqual(LoomDocumentCache.statistics.hits - hits, 2)
++        let reference = LoomRuntime(document: doc, initialState: DocumentCacheTests.texts, trust: .app)
++        reference.compiledTiers = false
++        XCTAssertEqual(strings, texts(reference, updates: 0))
 +    }
 +
      func testDocumentsCompiledSeparatelyDoNotShare() throws {

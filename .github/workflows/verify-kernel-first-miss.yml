@@ -61,4 +61,6 @@ jobs:
         if: always()
         with:
           name: kernel-${{ matrix.side }}
-          path: results/
+          path: |
+            results/
+            source/.build/release/KernelMissBench

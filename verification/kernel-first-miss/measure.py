@@ -25,12 +25,18 @@ for name in workloads:
         entry["process_seconds_including_setup"].append(time.perf_counter() - begin)
         entry["hashes"].append(digest)
     assert len(set(entry["hashes"])) == 1, (name, entry["hashes"])
+    entry["instruction_samples"] = []
     for iteration in range(2):
-        counts = output / f"callgrind-{name}-{iteration}.out"
-        subprocess.run(["valgrind", "--quiet", "--tool=callgrind", "--collect-atstart=no", "--toggle-collect=*measuredKernelRun*", "--dump-line=no", "--demangle=no", "--aspace-minaddr=0x200000000", f"--callgrind-out-file={counts}", binary, "run", name, "3"], cwd=data, env=environment, check=True)
-        match = re.search(r"^summary: (\d+)", counts.read_text(), re.M)
-        assert match and int(match[1]) > 1000, name
-        entry["instructions"].append(int(match[1]))
+        totals = {}
+        for operations in [0, 1, 4]:
+            counts = output / f"callgrind-{name}-{iteration}-{operations}.out"
+            subprocess.run(["valgrind", "--quiet", "--tool=callgrind", "--dump-line=no", "--demangle=no", "--aspace-minaddr=0x200000000", f"--callgrind-out-file={counts}", binary, "run", name, str(operations)], cwd=data, env=environment, check=True)
+            match = re.search(r"^summary: (\d+)", counts.read_text(), re.M)
+            assert match and int(match[1]) > 1000, name
+            totals[operations] = int(match[1])
+        entry["instruction_samples"].append(totals)
+        assert totals[4] > totals[1] > totals[0], (name, totals)
+        entry["instructions"].append((totals[4] - totals[1]) / 3)
     results["workloads"][name] = entry
     (output / "measurements.json").write_text(json.dumps(results, indent=2))
     print(name, entry["instructions"], flush=True)
