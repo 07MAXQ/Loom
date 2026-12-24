@@ -2689,7 +2689,9 @@ public final class LoomRuntime {
 
     @inline(never)
     private func kernelMissed(_ i: Int, _ k: Kernel) {
-        guard k.deopts >= 8, k.deopts * 4 >= k.runs else { return }
+        let hasCachedFallback = k.runs == 1 && storedTrust == .app
+            && kernelState[i] == LoomRuntime.kernelSpeculative && prepared?.hasPlainKernel(i) == true
+        guard hasCachedFallback || (k.deopts >= 8 && k.deopts * 4 >= k.runs) else { return }
         kernels[i] = nil
         if kernelState[i] == LoomRuntime.kernelSpeculative {
             _ = buildKernel(i, speculate: false)
