@@ -176,6 +176,26 @@ final class LinuxPlatformTests: XCTestCase {
         XCTAssertNil(bus.networkChanged)
     }
 
+    func testOnePortalSignalUsesOneNetworkRecoverySequence() {
+        let bus = DesktopPortal(), restored = expectation(description: "network recovered")
+        let extraReads = expectation(description: "second retry sequence")
+        extraReads.isInverted = true
+        bus.status = PortalNetworkStatus(isAvailable: false, isMetered: false, connectivity: PortalNetworkStatus.localOnly)
+        bus.networkRead = { count in
+            if count == 9 { extraReads.fulfill() }
+        }
+        let platform = LinuxPlatform(portal: bus, notifications: nil, monitors: nil, idle: idle(), address: { nil })
+        let observation = platform.network.observePath(on: .main) { path in
+            if path.isConnected { restored.fulfill() }
+        }
+        bus.networkChanged?()
+        bus.status = PortalNetworkStatus(isAvailable: true, isMetered: false, connectivity: 4)
+        wait(for: [restored], timeout: 5)
+        wait(for: [extraReads], timeout: 8)
+        XCTAssertEqual(bus.networkReadCount, 8)
+        observation.cancel()
+    }
+
     func testAnotherNetworkIsReportedWhileThePortalStaysConnected() {
         let bus = DesktopPortal(), cable = Data([10, 0, 0, 2]), radio = Data([192, 168, 1, 7])
         var address: Data? = cable
@@ -343,10 +363,25 @@ final class LinuxPlatformTests: XCTestCase {
             return PlatformBlockObservation { [weak self] in self?.contrastChanged = nil }
         }
 
-        var status: PortalNetworkStatus? = PortalNetworkStatus(isAvailable: true, isMetered: false, connectivity: 4)
+        private let networkLock = NSLock()
+        private var _status: PortalNetworkStatus? = PortalNetworkStatus(isAvailable: true, isMetered: false, connectivity: 4)
+        private var reads = 0
+        var status: PortalNetworkStatus? {
+            get { networkLock.withLock { _status } }
+            set { networkLock.withLock { _status = newValue } }
+        }
         var networkChanged: (() -> Void)?
+        var networkRead: ((Int) -> Void)?
+        var networkReadCount: Int { networkLock.withLock { reads } }
 
-        func readNetworkStatus(_ reply: @escaping (PortalNetworkStatus?) -> Void) { reply(status) }
+        func readNetworkStatus(_ reply: @escaping (PortalNetworkStatus?) -> Void) {
+            let (count, value) = networkLock.withLock { () -> (Int, PortalNetworkStatus?) in
+                reads += 1
+                return (reads, _status)
+            }
+            networkRead?(count)
+            reply(value)
+        }
         func onNetworkChange(_ handler: @escaping () -> Void) -> PlatformObservation {
             networkChanged = handler
             return PlatformBlockObservation { [weak self] in self?.networkChanged = nil }
