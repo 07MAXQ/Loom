@@ -1,4 +1,4 @@
-name: Verify cached kernel retry
+name: Compare the exact cached-kernel candidate
 on:
   push:
     branches: [verify/cached-kernel-retry]
@@ -6,16 +6,10 @@ on:
 permissions:
   contents: read
 jobs:
-  measure:
-    strategy:
-      fail-fast: false
-      matrix:
-        side: [baseline, candidate]
+  compare:
     runs-on: ubuntu-latest
     container: swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
-    timeout-minutes: 70
-    env:
-      SIDE: ${{ matrix.side }}
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -24,8 +18,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: TelegramMessenger/Loom
-          ref: 62f95a481fb0557c6c389b69c01391a52f127c35
-          path: source
+          ref: 4f88701284d83c6115c7da846fa877e6454714c0
+          path: baseline
           persist-credentials: false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -35,32 +29,49 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          repository: 07MAXQ/telegram-macos
-          ref: 2134d1a4286bd4280d0c0c826bea61652492676a
+          repository: TelegramMessenger/telegram-macos
+          ref: 145a0c62ee72b79990e055803caa0565c8760a78
+          sparse-checkout: |
+            packages/LoomTelegram/Sources/LoomTelegram/Resources
+            packages/ChatUI/Sources/ChatUI
+            packages/ChatListUI/Sources/ChatListUI
+            packages/ChatCompactRows/Sources/ChatCompactRows
+            packages/ChatMessageContent/Sources/ChatMessageContent
           path: telegram
           persist-credentials: false
       - run: apt-get update -qq && apt-get install -y -qq python3 valgrind
-      - run: python3 verification/verification/kernel-first-miss/prepare.py
-      - name: Build Release driver
-        working-directory: source
-        run: swift build -c release --product KernelMissBench --jobs 2 -Xswiftc -enable-testing
-      - name: Check document-cache regressions
-        working-directory: source
+      - name: Apply exact patches and prepare inputs
         run: |
-          mkdir -p ../results
-          set +e
-          swift test -c release --jobs 2 -Xswiftc -enable-testing --filter DocumentCacheTests > ../results/tests.log 2>&1
-          result=$?
-          cat ../results/tests.log
-          if [ "$SIDE" = candidate ]; then exit "$result"; fi
-          if [ "$result" = 0 ]; then echo 'Expected the new first-miss regression to fail on baseline'; exit 1; fi
-          grep -q 'testALaterViewUsesACachedFallbackAfterOneMiss.*failed' ../results/tests.log
-      - name: Measure identical workloads
+          git -C baseline rev-parse HEAD
+          git -C telegram rev-parse HEAD
+          cp -a baseline candidate
+          for side in baseline candidate; do
+            SIDE="$side" python3 verification/verification/kernel-first-miss/prepare.py
+          done
+          git -C candidate diff --stat
+      - name: Build both drivers and run regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results
+          for side in baseline candidate; do
+            swift build --package-path "$side" -c release --product KernelMissBench --jobs 2 -Xswiftc -enable-testing 2>&1 | tee "results/$side-build.log"
+            result=0
+            swift test --package-path "$side" -c release --jobs 2 -Xswiftc -enable-testing --filter DocumentCacheTests >"results/$side-tests.log" 2>&1 || result=$?
+            tail -40 "results/$side-tests.log"
+            if [ "$side" = candidate ]; then
+              test "$result" = 0
+              grep -Eq 'Executed [1-9][0-9]* tests, with 0 failures' "results/$side-tests.log"
+            else
+              test "$result" != 0
+              grep -F 'testALaterViewLeavesAWrongGuessAfterOneMiss' "results/$side-tests.log" | grep -F ' failed '
+              grep -F 'with 1 failure (0 unexpected)' "results/$side-tests.log"
+            fi
+          done
+      - name: Compare instructions and output on the same runner
         run: python3 verification/verification/kernel-first-miss/measure.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: kernel-${{ matrix.side }}
-          path: |
-            results/
-            source/.build/release/KernelMissBench
+          name: exact-kernel-comparison
+          path: results/

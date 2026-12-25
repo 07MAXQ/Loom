@@ -4,10 +4,11 @@ import shutil
 import subprocess
 
 workspace = Path(os.environ["GITHUB_WORKSPACE"])
-source = workspace / "source"
 reference = workspace / "reference"
 telegram = workspace / "telegram"
 side = os.environ["SIDE"]
+assert side in {"baseline", "candidate"}
+source = workspace / side
 patches = workspace / "verification/verification/kernel-first-miss"
 subprocess.run(["git", "apply", str(patches / "regressions.patch")], cwd=source, check=True)
 if side == "candidate":
@@ -31,6 +32,8 @@ text = text[:text.index('try count([Workload("leaves"')] + "try count(cases() + 
 (bench / "main.swift").write_text(text)
 shutil.copyfile(reference / "drivers/Harness.swift", bench / "Harness.swift")
 data = workspace / "run-data"
+if data.exists():
+    raise SystemExit(0)
 data.mkdir()
 for line in (reference / "drivers/plain/files.txt").read_text().splitlines():
     path = telegram / line.split("/", 3)[3]

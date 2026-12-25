@@ -1,48 +1,33 @@
-diff --git a/Sources/LoomCore/Runtime.swift b/Sources/LoomCore/Runtime.swift
-index 5922eaf..9fd98f0 100644
---- a/Sources/LoomCore/Runtime.swift
-+++ b/Sources/LoomCore/Runtime.swift
-@@ -2617,6 +2617,7 @@ public final class LoomRuntime {
-     private let sharedKernels: [LoomPreparedDocument.CachedKernel?]
-     private var kernelState: [UInt8] = []
-     private var kernels: [Kernel?] = []
-+    private var fallbackKernels: [Int: Kernel] = [:]
-     private static let kernelAfter: UInt8 = 16
-     private static let kernelSpeculative: UInt8 = 252
-     private static let kernelPlain: UInt8 = 253
-@@ -2636,6 +2637,16 @@ public final class LoomRuntime {
-         return buildKernel(i, speculate: true)
+diff --git a/Sources/LoomCore/DocumentCache.swift b/Sources/LoomCore/DocumentCache.swift
+index 1873389..e10a0fc 100644
+--- a/Sources/LoomCore/DocumentCache.swift
++++ b/Sources/LoomCore/DocumentCache.swift
+@@ -96,6 +96,13 @@ final class LoomPreparedDocument {
+         LoomDocumentCache.registry.withLock { _ in speculative }
      }
  
-+    @inline(never)
-+    private func fallbackKernel(_ i: Int) -> Kernel? {
-+        guard storedTrust == .app, kernelState[i] == LoomRuntime.kernelSpeculative else { return nil }
-+        if let kernel = fallbackKernels[i] { return kernel }
-+        guard case let .built(template)? = prepared?.cachedKernel(i, speculate: false) else { return nil }
-+        let kernel = template.instance()
-+        fallbackKernels[i] = kernel
-+        return kernel
++    func hasPlainKernel(_ index: Int) -> Bool {
++        LoomDocumentCache.registry.withLock { _ in
++            if case .built? = plain[index] { return true }
++            return false
++        }
 +    }
 +
-     private static let expensiveSteps = 1_000
-     private static let stepsPerCompiledInstruction = 32
+     func noteAdopted() {
+         LoomDocumentCache.registry.withLock { $0.hits += 1 }
+     }
+diff --git a/Sources/LoomCore/Runtime.swift b/Sources/LoomCore/Runtime.swift
+index 15a8027..c138450 100644
+--- a/Sources/LoomCore/Runtime.swift
++++ b/Sources/LoomCore/Runtime.swift
+@@ -2831,7 +2831,9 @@ public final class LoomRuntime {
  
-@@ -2691,6 +2702,7 @@ public final class LoomRuntime {
+     @inline(never)
      private func kernelMissed(_ i: Int, _ k: Kernel) {
-         guard k.deopts >= 8, k.deopts * 4 >= k.runs else { return }
+-        guard k.deopts >= 8, k.deopts * 4 >= k.runs else { return }
++        let hasCachedFallback = k.runs == 1 && storedTrust == .app
++            && kernelState[i] == LoomRuntime.kernelSpeculative && prepared?.hasPlainKernel(i) == true
++        guard hasCachedFallback || (k.deopts >= 8 && k.deopts * 4 >= k.runs) else { return }
          kernels[i] = nil
-+        fallbackKernels[i] = nil
          if kernelState[i] == LoomRuntime.kernelSpeculative {
              _ = buildKernel(i, speculate: false)
-         } else {
-@@ -2843,6 +2855,10 @@ public final class LoomRuntime {
-             return r
-         }
-         kernelMissed(i, k)
-+        if let fallback = fallbackKernel(i), let result = fallback.run(slots, locals, hostEnvironment ?? environment, fusedExprs.isEmpty ? exprs : fusedExprs, &steps) {
-+            work += steps - start
-+            return result
-+        }
-         return nil
-     }
- 

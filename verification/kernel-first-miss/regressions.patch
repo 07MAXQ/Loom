@@ -1,8 +1,8 @@
 diff --git a/Tests/LoomTests/DocumentCacheTests.swift b/Tests/LoomTests/DocumentCacheTests.swift
-index 7b484cc..3865f23 100644
+index 7b484cc..c3065d5 100644
 --- a/Tests/LoomTests/DocumentCacheTests.swift
 +++ b/Tests/LoomTests/DocumentCacheTests.swift
-@@ -136,6 +136,104 @@ final class DocumentCacheTests: XCTestCase {
+@@ -136,6 +136,98 @@ final class DocumentCacheTests: XCTestCase {
          }
      }
  
@@ -37,7 +37,7 @@ index 7b484cc..3865f23 100644
 +        return LoomDocumentCache.statistics.hits - hits
 +    }
 +
-+    func testALaterViewUsesACachedFallbackAfterOneMiss() throws {
++    func testALaterViewLeavesAWrongGuessAfterOneMiss() throws {
 +        let doc = try document(DocumentCacheTests.guessed)
 +        _ = texts(LoomRuntime(document: doc, initialState: DocumentCacheTests.texts, trust: .app), updates: 12)
 +        XCTAssertEqual(LoomDocumentCache.statistics.kernels, 2)
@@ -51,7 +51,7 @@ index 7b484cc..3865f23 100644
 +        XCTAssertEqual(kernelsTakenFromCache(doc, DocumentCacheTests.numbers, updates: 20), 1)
 +    }
 +
-+    func testViewsOnManyThreadsUseTheFallbackWithTheSameOutput() throws {
++    func testViewsOnManyThreadsLeaveAWrongGuessWithTheSameOutput() throws {
 +        let doc = try document(DocumentCacheTests.guessed)
 +        LoomDocumentCache.isEnabled = false
 +        let wrong = texts(LoomRuntime(document: doc, initialState: DocumentCacheTests.texts, trust: .app), updates: 12)
@@ -86,7 +86,7 @@ index 7b484cc..3865f23 100644
 +        XCTAssertEqual(LoomDocumentCache.statistics.kernels, 2)
 +    }
 +
-+    func testLaterMissUsesACachedFallbackAndPreservesTheOutput() throws {
++    func testLaterMissKeepsAPreviouslySuccessfulGuess() throws {
 +        let doc = try document(DocumentCacheTests.guessed)
 +        _ = texts(LoomRuntime(document: doc, initialState: DocumentCacheTests.texts, trust: .app), updates: 12)
 +        let hits = LoomDocumentCache.statistics.hits
@@ -94,14 +94,8 @@ index 7b484cc..3865f23 100644
 +        XCTAssertEqual(texts(runtime, updates: 0), ["3"])
 +        XCTAssertEqual(LoomDocumentCache.statistics.hits - hits, 1)
 +        runtime.set("items", DocumentCacheTests.texts["items"]!)
-+        let strings = texts(runtime, updates: 0)
-+        XCTAssertEqual(LoomDocumentCache.statistics.hits - hits, 2)
-+        runtime.set("items", DocumentCacheTests.numbers["items"]!)
-+        XCTAssertEqual(texts(runtime, updates: 0), ["3"])
-+        XCTAssertEqual(LoomDocumentCache.statistics.hits - hits, 2)
-+        let reference = LoomRuntime(document: doc, initialState: DocumentCacheTests.texts, trust: .app)
-+        reference.compiledTiers = false
-+        XCTAssertEqual(strings, texts(reference, updates: 0))
++        _ = texts(runtime, updates: 0)
++        XCTAssertEqual(LoomDocumentCache.statistics.hits - hits, 1)
 +    }
 +
      func testDocumentsCompiledSeparatelyDoNotShare() throws {
