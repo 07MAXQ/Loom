@@ -1,0 +1,60 @@
+name: Profile Loom macOS render baselines
+on:
+  push:
+    branches: [verify/macos-render-baseline]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  core-animation:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: TelegramMessenger/Loom
+          ref: d53acf2574d2e5f1ce66494f6c76dd2acdabf221
+          persist-credentials: false
+      - name: Record environment
+        shell: bash
+        run: |
+          mkdir -p results
+          {
+            git rev-parse HEAD
+            sw_vers
+            uname -m
+            sysctl -n hw.model
+            xcodebuild -version
+            swift --version
+            system_profiler SPDisplaysDataType
+          } 2>&1 | tee results/environment.txt
+      - name: Build the unchanged benchmark in Release
+        env:
+          LOOM_BENCH: '1'
+        run: swift build -c release --product LoomLayoutBench --jobs 3 2>&1 | tee results/build.log
+      - name: Run baseline and captures
+        shell: bash
+        env:
+          LOOM_BENCH: '1'
+        run: |
+          set -euo pipefail
+          bench="$(swift build -c release --show-bin-path)/LoomLayoutBench"
+          "$bench" --scenario chat-albums-loading,chat-history-prepend --backend ca --runs 3 --frames 240 --json results/baseline-ca.json --snapshots results/snapshots 2>&1 | tee results/bench.log
+          test -s results/baseline-ca.json
+      - name: Sample album loading separately
+        if: success()
+        shell: bash
+        env:
+          LOOM_BENCH: '1'
+        run: |
+          bench="$(swift build -c release --show-bin-path)/LoomLayoutBench"
+          "$bench" --scenario chat-albums-loading --backend ca --loop 16 >results/loop.log 2>&1 &
+          workload=$!
+          trap 'kill "$workload" 2>/dev/null || true' EXIT
+          /usr/bin/sample "$workload" 6 1 -file results/sample-albums.txt >results/sample.log 2>&1 || true
+          wait "$workload" || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: macos-baseline-only
+          path: results/
